@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervisor agents with approval</title>
+<style>
+:root{--bg:#f2f5f4;--panel:#fff;--ink:#17262a;--line:#cfdbd9;--go:#166b55;--stop:#a93238;--wait:#fff1cc;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#101a1c;--panel:#18272a;--ink:#e5eeec;--line:#2d4347;--go:#2c8a70;--stop:#c0494f;--wait:#43360f}}
+body{margin:auto;max-width:680px;padding:24px;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+input,button{font:inherit;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+input{width:100%;box-sizing:border-box;margin-bottom:8px}button{cursor:pointer;margin:0 6px 6px 0}
+.go{background:var(--go);color:#fff}.stop{background:var(--stop);color:#fff}
+#approval{background:var(--wait);border-radius:12px;padding:16px;margin:16px 0}
+li{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:8px;list-style-position:inside;overflow-wrap:anywhere}
+ol{padding:0}
+</style></head><body>
+<h1>Supervisor agents with human approval</h1>
+<p>A supervisor routes each step to an agent. Deleting and emailing wait for your approval. Both are simulated.</p>
+<input id="task" aria-label="Your task" maxlength="300" value="calculate (2+3)*4 then delete record 3">
+<button class="go" id="run">Run task</button>
+<div id="examples"><button>fetch post 1</button><button>email sara@example.com class is at 5</button><button>delete record 2 then calculate 10/4</button></div>
+<div id="approval" hidden><strong id="question"></strong><p>Waiting for your decision.</p>
+<button class="go" id="yes">Approve</button><button class="stop" id="no">Reject</button></div>
+<p id="message" role="status"></p><ol id="log"></ol>
+<script>
+const $ = id => document.getElementById(id);
+let thread = "";
+try { thread = localStorage.getItem("thread") || ""; } catch {}
+
+async function send(body) {
+  document.querySelectorAll("button").forEach(b => b.disabled = true);
+  $("message").textContent = "Working…";
+  try {
+    const res = await fetch("/api/index", {method: "POST", body: JSON.stringify(body)});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    thread = data.thread_id;
+    try { localStorage.setItem("thread", thread); } catch {}
+    $("log").replaceChildren(...data.log.map(text => Object.assign(document.createElement("li"), {textContent: text})));
+    $("approval").hidden = !data.approval;
+    $("question").textContent = data.approval || "";
+    $("message").textContent = data.found ? (data.approval ? "Paused." : "Finished.") : "";
+  } catch (err) {
+    $("approval").hidden = true;
+    $("message").textContent = err.message;
+  } finally {
+    document.querySelectorAll("button").forEach(b => b.disabled = false);
+  }
+}
+$("run").onclick = () => send({task: $("task").value});
+$("yes").onclick = () => send({thread_id: thread, approved: true});
+$("no").onclick = () => send({thread_id: thread, approved: false});
+$("examples").onclick = e => { if (e.target.tagName === "BUTTON") { $("task").value = e.target.textContent; send({task: e.target.textContent}); } };
+if (thread) send({thread_id: thread});
+</script></body></html>
